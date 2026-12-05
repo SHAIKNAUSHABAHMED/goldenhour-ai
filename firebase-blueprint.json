@@ -1,0 +1,172 @@
+{
+  "entities": {
+    "AmbulanceEncounter": {
+      "title": "AmbulanceEncounter",
+      "description": "Persisted ambulance-to-ER emergency trip encounter including trip status, unique temporary patient ID, vitals, triage level, ER preparation checklist, and clinical audit timeline.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the authenticated ER operator or EMT who owns this fleet snapshot.",
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tripId": {
+          "type": "string",
+          "description": "Unique identifier for this ambulance trip (allows one ambulance to complete multiple trips).",
+          "maxLength": 64,
+          "minLength": 3,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tripNumber": {
+          "type": "integer",
+          "description": "Sequential trip number for this ambulance unit."
+        },
+        "status": {
+          "type": "string",
+          "description": "Lifecycle status of the ambulance trip.",
+          "enum": ["ACTIVE", "COMPLETED"],
+          "maxLength": 16
+        },
+        "completedAt": {
+          "type": "string",
+          "description": "Optional HH:MM:SS timestamp when hospital arrival and patient handover were confirmed (null while active).",
+          "maxLength": 32
+        },
+        "ambulanceId": {
+          "type": "string",
+          "description": "Ambulance unit callsign (e.g., AMB-KA01-9921).",
+          "maxLength": 64,
+          "minLength": 3,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "encounterId": {
+          "type": "string",
+          "description": "FHIR Encounter identifier.",
+          "maxLength": 64,
+          "minLength": 3,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "patientId": {
+          "type": "string",
+          "description": "Unique temporary FHIR Patient identifier assigned for this specific trip (e.g., TMP-PT-9921-01).",
+          "maxLength": 64,
+          "minLength": 3,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "destinationHospital": {
+          "type": "string",
+          "description": "Fixed receiving hospital ER name.",
+          "maxLength": 160,
+          "minLength": 2
+        },
+        "originLocation": {
+          "type": "string",
+          "description": "Dispatch origin or highway sector.",
+          "maxLength": 160,
+          "minLength": 2
+        },
+        "etaMinutes": {
+          "type": "integer",
+          "description": "Estimated minutes until arrival at the receiving ER bay (0 once handed over)."
+        },
+        "triageLevel": {
+          "type": "string",
+          "description": "Clinical triage severity category.",
+          "enum": ["RED", "YELLOW", "GREEN", "PENDING"],
+          "maxLength": 16
+        },
+        "chiefComplaint": {
+          "type": "string",
+          "description": "Concise English emergency complaint headline.",
+          "maxLength": 160,
+          "minLength": 2
+        },
+        "patientSummary": {
+          "type": "string",
+          "description": "Concise English clinical summary updated from multilingual EMT reports.",
+          "maxLength": 1000,
+          "minLength": 2
+        },
+        "initialTriageSummary": {
+          "type": "object",
+          "description": "Real-time AI-synthesized one-glance Initial Triage Summary (clinicalOverview <= 1500, patientAndMechanism <= 300, bounded bullet lists <= 12 items x 240 chars, updatedAt <= 32, sourceEventCount 0-200) or null while awaiting telemetry."
+        },
+        "vitals": {
+          "type": "object",
+          "description": "Latest structured patient vital signs map (bpSystolic, bpDiastolic, heartRate, spo2, respRate, gcs)."
+        },
+        "erPrepChecklist": {
+          "type": "array",
+          "description": "Bounded list (max 30) of autonomous English ER preparation orders with ready flags."
+        },
+        "timeline": {
+          "type": "array",
+          "description": "Bounded list (max 50) of reverse-chronological EMT audit timeline entries."
+        },
+        "lastUpdated": {
+          "type": "string",
+          "description": "Human-readable HH:MM:SS timestamp of the latest telemetry event.",
+          "maxLength": 32,
+          "minLength": 4
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned Firestore creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned Firestore last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "tripId",
+        "tripNumber",
+        "status",
+        "completedAt",
+        "ambulanceId",
+        "encounterId",
+        "patientId",
+        "destinationHospital",
+        "originLocation",
+        "etaMinutes",
+        "triageLevel",
+        "chiefComplaint",
+        "patientSummary",
+        "vitals",
+        "erPrepChecklist",
+        "timeline",
+        "lastUpdated",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted administrator lookup record.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "maxLength": 16
+        }
+      },
+      "required": ["role"]
+    }
+  },
+  "firestore": {
+    "/ambulances/{tripDocId}": {
+      "schema": { "$ref": "#/entities/AmbulanceEncounter" },
+      "description": "Persisted active and completed ambulance trip documents owned by the signed-in ER operator for power-cut and browser-close recovery."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role membership lookup documents."
+    }
+  }
+}

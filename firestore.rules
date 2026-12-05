@@ -1,0 +1,195 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable hardened primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedUser() && request.auth.token.email == "admin@example.com";
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShortId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidVitals(v) {
+      return v is map
+        && v.keys().hasOnly(['bpSystolic', 'bpDiastolic', 'heartRate', 'spo2', 'respRate', 'gcs'])
+        && (!('bpSystolic' in v) || v.bpSystolic == null || (v.bpSystolic is int && v.bpSystolic >= 0 && v.bpSystolic <= 350))
+        && (!('bpDiastolic' in v) || v.bpDiastolic == null || (v.bpDiastolic is int && v.bpDiastolic >= 0 && v.bpDiastolic <= 250))
+        && (!('heartRate' in v) || v.heartRate == null || (v.heartRate is int && v.heartRate >= 0 && v.heartRate <= 300))
+        && (!('spo2' in v) || v.spo2 == null || (v.spo2 is int && v.spo2 >= 0 && v.spo2 <= 100))
+        && (!('respRate' in v) || v.respRate == null || (v.respRate is int && v.respRate >= 0 && v.respRate <= 120))
+        && (!('gcs' in v) || v.gcs == null || (v.gcs is int && v.gcs >= 3 && v.gcs <= 15));
+    }
+
+    function isValidInitialTriageSummary(s) {
+      return s is map
+        && s.keys().hasAll([
+          'clinicalOverview', 'patientAndMechanism', 'keyFindingsAndVitals',
+          'interventionsGiven', 'immediateErPriorities', 'updatedAt', 'sourceEventCount'
+        ])
+        && s.keys().hasOnly([
+          'clinicalOverview', 'patientAndMechanism', 'keyFindingsAndVitals',
+          'interventionsGiven', 'immediateErPriorities', 'updatedAt', 'sourceEventCount'
+        ])
+        && s.clinicalOverview is string && s.clinicalOverview.size() >= 2 && s.clinicalOverview.size() <= 1500
+        && s.patientAndMechanism is string && s.patientAndMechanism.size() >= 2 && s.patientAndMechanism.size() <= 300
+        && s.keyFindingsAndVitals is list && s.keyFindingsAndVitals.size() <= 12
+        && (s.keyFindingsAndVitals.size() == 0 || (s.keyFindingsAndVitals[0] is string && s.keyFindingsAndVitals[0].size() <= 240))
+        && s.interventionsGiven is list && s.interventionsGiven.size() <= 12
+        && (s.interventionsGiven.size() == 0 || (s.interventionsGiven[0] is string && s.interventionsGiven[0].size() <= 240))
+        && s.immediateErPriorities is list && s.immediateErPriorities.size() <= 12
+        && (s.immediateErPriorities.size() == 0 || (s.immediateErPriorities[0] is string && s.immediateErPriorities[0].size() <= 240))
+        && s.updatedAt is string && s.updatedAt.size() >= 4 && s.updatedAt.size() <= 32
+        && s.sourceEventCount is int && s.sourceEventCount >= 0 && s.sourceEventCount <= 200;
+    }
+
+    // Validation Blueprint with strict keys, types, sizes, regexes, and bounded arrays
+    function isValidAmbulance(data) {
+      return data.keys().hasAll([
+          'ownerId', 'tripId', 'tripNumber', 'status', 'completedAt',
+          'ambulanceId', 'encounterId', 'patientId',
+          'destinationHospital', 'originLocation', 'etaMinutes',
+          'triageLevel', 'chiefComplaint', 'patientSummary',
+          'vitals', 'erPrepChecklist', 'timeline', 'lastUpdated',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'tripId', 'tripNumber', 'status', 'completedAt',
+          'ambulanceId', 'encounterId', 'patientId',
+          'destinationHospital', 'originLocation', 'etaMinutes',
+          'triageLevel', 'chiefComplaint', 'patientSummary',
+          'initialTriageSummary',
+          'vitals', 'erPrepChecklist', 'timeline', 'lastUpdated',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidShortId(data.tripId)
+        && data.tripNumber is int && data.tripNumber >= 1 && data.tripNumber <= 999
+        && data.status is string && data.status.size() <= 16 && data.status in ['ACTIVE', 'COMPLETED']
+        && (
+          (data.status == 'ACTIVE' && data.completedAt == null) ||
+          (data.status == 'COMPLETED' && data.completedAt is string && data.completedAt.size() >= 4 && data.completedAt.size() <= 32)
+        )
+        && isValidShortId(data.ambulanceId)
+        && isValidShortId(data.encounterId)
+        && isValidShortId(data.patientId)
+        && data.destinationHospital is string && data.destinationHospital.size() >= 2 && data.destinationHospital.size() <= 160
+        && data.originLocation is string && data.originLocation.size() >= 2 && data.originLocation.size() <= 160
+        && data.etaMinutes is int && data.etaMinutes >= 0 && data.etaMinutes <= 240
+        && data.triageLevel is string && data.triageLevel.size() <= 16 && data.triageLevel in ['RED', 'YELLOW', 'GREEN', 'PENDING']
+        && data.chiefComplaint is string && data.chiefComplaint.size() >= 2 && data.chiefComplaint.size() <= 160
+        && data.patientSummary is string && data.patientSummary.size() >= 2 && data.patientSummary.size() <= 1000
+        && (!('initialTriageSummary' in data) || data.initialTriageSummary == null || isValidInitialTriageSummary(data.initialTriageSummary))
+        && isValidVitals(data.vitals)
+        && data.erPrepChecklist is list && data.erPrepChecklist.size() <= 30
+        && (data.erPrepChecklist.size() == 0 || data.erPrepChecklist[0] is map)
+        && data.timeline is list && data.timeline.size() <= 50
+        && (data.timeline.size() == 0 || data.timeline[0] is map)
+        && data.lastUpdated is string && data.lastUpdated.size() >= 4 && data.lastUpdated.size() <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Admins collection: read-only for own record or existing admin; never client-writable
+    match /admins/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // Ambulance Trip Encounters collection (supports multiple trips per ambulance with terminal handover locking)
+    match /ambulances/{docId} {
+      // Single-doc get validates ID; list enforces resource.data ownership without O(n) get()/exists()
+      allow get: if isVerifiedUser() && isValidId(docId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isBootstrapAdmin());
+
+      // Create: verified owner, valid ID, valid schema, server timestamps
+      allow create: if isVerifiedUser()
+        && isValidId(docId)
+        && isValidAmbulance(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Update: validation helper first, immutable identity fields, terminal state locking, action-based allowlist
+      allow update: if isVerifiedUser()
+        && isValidId(docId)
+        && isValidAmbulance(incoming())
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().tripId == existing().tripId
+        && incoming().ambulanceId == existing().ambulanceId
+        && incoming().tripNumber == existing().tripNumber
+        && incoming().patientId == existing().patientId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            // Terminal State Locking: completed trips cannot be modified by non-admins
+            existing().status == 'ACTIVE' && (
+              // Action 1: Live EMT telemetry, vitals, FHIR & timeline update while trip is active
+              (
+                incoming().status == 'ACTIVE' &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'encounterId', 'destinationHospital', 'originLocation',
+                  'etaMinutes', 'triageLevel', 'chiefComplaint', 'patientSummary',
+                  'initialTriageSummary',
+                  'vitals', 'erPrepChecklist', 'timeline', 'lastUpdated', 'updatedAt'
+                ])
+              ) ||
+              // Action 2: ER clinician toggling preparation checklist status while trip is active
+              (
+                incoming().status == 'ACTIVE' &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'erPrepChecklist', 'lastUpdated', 'updatedAt'
+                ])
+              ) ||
+              // Action 3: Confirm hospital arrival & patient handover (ACTIVE -> COMPLETED)
+              (
+                incoming().status == 'COMPLETED' &&
+                incoming().etaMinutes == 0 &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'completedAt', 'etaMinutes', 'initialTriageSummary', 'timeline', 'lastUpdated', 'updatedAt'
+                ])
+              )
+            )
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(docId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "GoldenHour AI",
+  "description": "Real-Time Ambulance-to-ER Triage Voice Agent powered by Gemini Live API with multi-ambulance ER Command Center, live cricket-style clinical audit timeline, ER Prep Checklist, HL7 FHIR R5 bundles, and Google Cloud Firestore persistence.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
